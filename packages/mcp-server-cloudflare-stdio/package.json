@@ -1,0 +1,37 @@
+{
+  "name": "@sitechfromgeorgia/mcp-server-cloudflare",
+  "version": "1.0.0",
+  "description": "Cloudflare MCP server with Pages support (stdio)",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "module": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "bin": {
+    "mcp-server-cloudflare": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsup src/index.ts --format esm --external cloudflare --external @modelcontextprotocol/sdk --external zod",
+    "postbuild": "chmod +x dist/index.js",
+    "check": "tsc --noEmit",
+    "dev": "tsx src/index.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.20.2",
+    "cloudflare": "4.2.0",
+    "zod": "3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "22.14.1",
+    "tsup": "8.3.5",
+    "tsx": "4.19.2",
+    "typescript": "5.5.4"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
