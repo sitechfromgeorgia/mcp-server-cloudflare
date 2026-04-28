@@ -7,7 +7,6 @@ import type { Config } from '../config.js'
 export async function handlePagesProjectsList(config: Config) {
   const client = getCloudflareClient(config)
   const projects = await client.pages.projects.list({ account_id: config.accountId })
-  // Flatten paginated results
   const results: Array<{
     name: string
     subdomain: string | null
@@ -111,11 +110,61 @@ export async function handlePagesProjectCreate(
 }
 
 /**
+ * Edit an existing Pages project.
+ */
+export async function handlePagesProjectEdit(
+  config: Config,
+  projectName: string,
+  params: {
+    source?: {
+      type: 'github'
+      config: {
+        owner: string
+        repo_name: string
+        production_branch: string
+        pr_comments_enabled?: boolean
+        deployments_enabled?: boolean
+      }
+    }
+    build_config?: {
+      build_command?: string
+      destination_dir?: string
+      root_dir?: string
+    }
+  }
+) {
+  const client = getCloudflareClient(config)
+  const project = await client.pages.projects.edit(projectName, {
+    account_id: config.accountId,
+    source: params.source,
+    build_config: params.build_config,
+  })
+  return {
+    name: project.name,
+    subdomain: project.subdomain ?? null,
+    domains: project.domains ?? [],
+    source: project.source as { type: string; config?: Record<string, unknown> } | undefined,
+    build_config: project.build_config,
+  }
+}
+
+/**
  * Delete a Pages project.
  */
 export async function handlePagesProjectDelete(config: Config, projectName: string) {
   const client = getCloudflareClient(config)
   const result = await client.pages.projects.delete(projectName, { account_id: config.accountId })
+  return result
+}
+
+/**
+ * Purge build cache for a Pages project.
+ */
+export async function handlePagesProjectPurgeCache(config: Config, projectName: string) {
+  const client = getCloudflareClient(config)
+  const result = await client.pages.projects.purgeBuildCache(projectName, {
+    account_id: config.accountId,
+  })
   return result
 }
 
@@ -222,5 +271,42 @@ export async function handlePagesDeploymentRetry(
       name: d.latest_stage.name,
       status: d.latest_stage.status,
     },
+  }
+}
+
+/**
+ * Fetch a file from a Pages deployment URL.
+ * Uses direct HTTP since Cloudflare API doesn't expose deployment file listings.
+ */
+export async function handlePagesDeploymentFetchFile(
+  config: Config,
+  projectName: string,
+  deploymentId: string,
+  filePath: string
+) {
+  // Determine URL: use deployment preview URL or production URL
+  let baseUrl: string
+  if (deploymentId === 'production' || deploymentId === 'latest') {
+    const project = await handlePagesProjectGet(config, projectName)
+    baseUrl = `https://${project.subdomain || project.name + '.pages.dev'}`
+  } else {
+    baseUrl = `https://${deploymentId}.${projectName}.pages.dev`
+  }
+
+  const url = new URL(filePath, baseUrl).toString()
+  const response = await fetch(url)
+
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}: ${response.statusText} for ${url}`)
+  }
+
+  const contentType = response.headers.get('content-type') || 'text/plain'
+  const content = await response.text()
+
+  return {
+    url,
+    contentType,
+    content,
+    size: content.length,
   }
 }
