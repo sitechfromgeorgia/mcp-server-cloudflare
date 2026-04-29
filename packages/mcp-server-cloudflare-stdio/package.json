@@ -1,6 +1,6 @@
 {
   "name": "@sitechfromgeorgia/mcp-server-cloudflare",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Cloudflare MCP server with Pages support (stdio)",
   "license": "Apache-2.0",
   "type": "module",
@@ -23,6 +23,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.20.2",
     "cloudflare": "4.2.0",
+    "dotenv": "16.4.7",
     "zod": "3.24.2"
   },
   "devDependencies": {

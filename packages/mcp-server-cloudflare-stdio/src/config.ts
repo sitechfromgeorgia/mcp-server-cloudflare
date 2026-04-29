@@ -1,3 +1,5 @@
+import 'dotenv/config'
+
 /**
  * Configuration loaded from environment variables.
  */

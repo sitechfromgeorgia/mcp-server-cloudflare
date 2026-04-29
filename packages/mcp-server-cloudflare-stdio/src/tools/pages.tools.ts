@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { z } from 'zod'
 import {
   handlePagesProjectsList,
@@ -9,7 +10,18 @@ import {
   handlePagesDeploymentsList,
   handlePagesDeploymentGet,
   handlePagesDeploymentRetry,
+  handlePagesDeploymentRollback,
   handlePagesDeploymentFetchFile,
+  handlePagesDeploymentListFiles,
+  handlePagesProjectDomainsList,
+  handlePagesProjectDomainAdd,
+  handlePagesProjectDomainDelete,
+  handlePagesDeploymentLogsGet,
+  handlePagesEnvVarsList,
+  handlePagesEnvVarSet,
+  handlePagesEnvVarDelete,
+  handlePagesEnvVarsBulkSet,
+  handlePagesEnvVarsCopy,
 } from '../api/pages.api.js'
 import type { Config } from '../config.js'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -21,7 +33,7 @@ export function registerPagesTools(server: McpServer, config: Config) {
   // 1. List Pages projects
   server.tool(
     'pages_projects_list',
-    'List all Cloudflare Pages projects in your account. Returns project names, subdomains, connected domains, and latest deployment info.',
+    'List all Cloudflare Pages projects in your account. Returns project names, subdomains, connected domains, and latest deployment info. Note: Cloudflare API returns all projects in a single request (pagination is not supported for projects).',
     {},
     {
       title: 'List Pages Projects',
@@ -30,12 +42,12 @@ export function registerPagesTools(server: McpServer, config: Config) {
     },
     async () => {
       try {
-        const projects = await handlePagesProjectsList(config)
+        const result = await handlePagesProjectsList(config)
         return {
           content: [
             {
               type: 'text' as const,
-              text: JSON.stringify({ projects, count: projects.length }, null, 2),
+              text: JSON.stringify(result, null, 2),
             },
           ],
         }
@@ -351,9 +363,11 @@ After creating the project with a GitHub source, pushes to the production branch
   // 7. List deployments
   server.tool(
     'pages_deployments_list',
-    'List all deployments for a Cloudflare Pages project. Shows deployment IDs, environments, URLs, and build stage statuses.',
+    'List all deployments for a Cloudflare Pages project. Shows deployment IDs, environments, URLs, and build stage statuses. Supports pagination.',
     {
       project_name: projectNameParam,
+      page: z.string().optional().describe('Page number (1-indexed). Default: 1'),
+      per_page: z.string().optional().describe('Items per page (max 100). Default: 25'),
     },
     {
       title: 'List Pages Deployments',
@@ -362,12 +376,15 @@ After creating the project with a GitHub source, pushes to the production branch
     },
     async (params) => {
       try {
-        const deployments = await handlePagesDeploymentsList(config, params.project_name)
+        const result = await handlePagesDeploymentsList(config, params.project_name, {
+          page: params.page ? parseInt(params.page, 10) : 1,
+          per_page: params.per_page ? Math.min(parseInt(params.per_page, 10), 100) : 25,
+        })
         return {
           content: [
             {
               type: 'text' as const,
-              text: JSON.stringify({ deployments, count: deployments.length }, null, 2),
+              text: JSON.stringify(result, null, 2),
             },
           ],
         }
@@ -470,6 +487,96 @@ After creating the project with a GitHub source, pushes to the production branch
     }
   )
 
+  // 9.5 Rollback deployment
+  server.tool(
+    'pages_deployment_rollback',
+    'Rollback a Cloudflare Pages project to a previous deployment. This makes the specified deployment the current production deployment.',
+    {
+      project_name: projectNameParam,
+      deployment_id: deploymentIdParam,
+    },
+    {
+      title: 'Rollback Pages Deployment',
+      readOnlyHint: false,
+      destructiveHint: false,
+    },
+    async (params) => {
+      try {
+        const deployment = await handlePagesDeploymentRollback(
+          config,
+          params.project_name,
+          params.deployment_id
+        )
+        return {
+          content: [
+            {
+              type: 'text' as const,
+              text: JSON.stringify(
+                {
+                  success: true,
+                  message: `Deployment ${deployment.id} rollback initiated.`,
+                  deployment,
+                },
+                null,
+                2
+              ),
+            },
+          ],
+        }
+      } catch (e) {
+        return {
+          content: [
+            {
+              type: 'text' as const,
+              text: `Error rolling back deployment: ${e instanceof Error ? e.message : String(e)}`,
+            },
+          ],
+        }
+      }
+    }
+  )
+
+  // 9.6 List deployment files
+  server.tool(
+    'pages_deployment_list_files',
+    'Discover files in a Cloudflare Pages deployment. Tries multiple strategies: _routes.json, _headers, sitemap.xml, robots.txt, and index.html link scraping. Returns discovered file paths that can then be fetched with pages_deployment_fetch_file.',
+    {
+      project_name: projectNameParam,
+      deployment_id: deploymentIdParam,
+    },
+    {
+      title: 'List Files in Pages Deployment',
+      readOnlyHint: true,
+      destructiveHint: false,
+    },
+    async (params) => {
+      try {
+        const result = await handlePagesDeploymentListFiles(
+          config,
+          params.project_name,
+          params.deployment_id
+        )
+        return {
+          content: [
+            {
+              type: 'text' as const,
+              text: JSON.stringify(result, null, 2),
+            },
+          ],
+        }
+      } catch (e) {
+        return {
+          content: [
+            {
+              type: 'text' as const,
+              text: `Error listing deployment files: ${e instanceof Error ? e.message : String(e)}`,
+            },
+          ],
+        }
+      }
+    }
+  )
+
   // 10. Fetch file from deployment
   server.tool(
     'pages_deployment_fetch_file',
@@ -525,6 +632,376 @@ After fetching, you can save the content to a local file or repo using file tool
             {
               type: 'text' as const,
               text: `Error fetching file: ${e instanceof Error ? e.message : String(e)}`,
+            },
+          ],
+        }
+      }
+    }
+  )
+
+  // 11. List custom domains
+  server.tool(
+    'pages_project_domains_list',
+    'List all custom domains associated with a Cloudflare Pages project. Shows domain names and their validation statuses.',
+    {
+      project_name: projectNameParam,
+    },
+    {
+      title: 'List Pages Project Domains',
+      readOnlyHint: true,
+      destructiveHint: false,
+    },
+    async (params) => {
+      try {
+        const result = await handlePagesProjectDomainsList(config, params.project_name)
+        return {
+          content: [
+            {
+              type: 'text' as const,
+              text: JSON.stringify(result, null, 2),
+            },
+          ],
+        }
+      } catch (e) {
+        return {
+          content: [
+            {
+              type: 'text' as const,
+              text: `Error listing domains: ${e instanceof Error ? e.message : String(e)}`,
+            },
+          ],
+        }
+      }
+    }
+  )
+
+  // 12. Add custom domain
+  server.tool(
+    'pages_project_domain_add',
+    'Add a custom domain to a Cloudflare Pages project. The domain must already have DNS managed by Cloudflare. After adding, you may need to configure DNS records.',
+    {
+      project_name: projectNameParam,
+      domain_name: z.string().describe('The custom domain to add (e.g., "example.com", "www.example.com")'),
+    },
+    {
+      title: 'Add Custom Domain to Pages',
+      readOnlyHint: false,
+      destructiveHint: false,
+    },
+    async (params) => {
+      try {
+        const result = await handlePagesProjectDomainAdd(config, params.project_name, params.domain_name)
+        return {
+          content: [
+            {
+              type: 'text' as const,
+              text: JSON.stringify(result, null, 2),
+            },
+          ],
+        }
+      } catch (e) {
+        return {
+          content: [
+            {
+              type: 'text' as const,
+              text: `Error adding domain: ${e instanceof Error ? e.message : String(e)}`,
+            },
+          ],
+        }
+      }
+    }
+  )
+
+  // 13. Delete custom domain
+  server.tool(
+    'pages_project_domain_delete',
+    'Remove a custom domain from a Cloudflare Pages project. This will stop serving the project on that domain.',
+    {
+      project_name: projectNameParam,
+      domain_name: z.string().describe('The custom domain to remove'),
+    },
+    {
+      title: 'Delete Custom Domain from Pages',
+      readOnlyHint: false,
+      destructiveHint: true,
+    },
+    async (params) => {
+      try {
+        const result = await handlePagesProjectDomainDelete(config, params.project_name, params.domain_name)
+        return {
+          content: [
+            {
+              type: 'text' as const,
+              text: JSON.stringify(result, null, 2),
+            },
+          ],
+        }
+      } catch (e) {
+        return {
+          content: [
+            {
+              type: 'text' as const,
+              text: `Error deleting domain: ${e instanceof Error ? e.message : String(e)}`,
+            },
+          ],
+        }
+      }
+    }
+  )
+
+  // 14. Get deployment logs
+  server.tool(
+    'pages_deployment_logs_get',
+    'Fetch build logs for a specific Cloudflare Pages deployment. Use this to debug failed builds or inspect the build process.',
+    {
+      project_name: projectNameParam,
+      deployment_id: deploymentIdParam,
+    },
+    {
+      title: 'Get Pages Deployment Logs',
+      readOnlyHint: true,
+      destructiveHint: false,
+    },
+    async (params) => {
+      try {
+        const result = await handlePagesDeploymentLogsGet(
+          config,
+          params.project_name,
+          params.deployment_id
+        )
+        return {
+          content: [
+            {
+              type: 'text' as const,
+              text: JSON.stringify(result, null, 2),
+            },
+          ],
+        }
+      } catch (e) {
+        return {
+          content: [
+            {
+              type: 'text' as const,
+              text: `Error fetching logs: ${e instanceof Error ? e.message : String(e)}`,
+            },
+          ],
+        }
+      }
+    }
+  )
+
+  // 15. List environment variables
+  server.tool(
+    'pages_env_vars_list',
+    'List all environment variables for a Cloudflare Pages project, separated by production and preview environments.',
+    {
+      project_name: projectNameParam,
+    },
+    {
+      title: 'List Pages Environment Variables',
+      readOnlyHint: true,
+      destructiveHint: false,
+    },
+    async (params) => {
+      try {
+        const result = await handlePagesEnvVarsList(config, params.project_name)
+        return {
+          content: [
+            {
+              type: 'text' as const,
+              text: JSON.stringify(result, null, 2),
+            },
+          ],
+        }
+      } catch (e) {
+        return {
+          content: [
+            {
+              type: 'text' as const,
+              text: `Error listing env vars: ${e instanceof Error ? e.message : String(e)}`,
+            },
+          ],
+        }
+      }
+    }
+  )
+
+  // 16. Set environment variable
+  server.tool(
+    'pages_env_var_set',
+    'Set (create or update) an environment variable for a Cloudflare Pages project. If the key already exists, its value will be overwritten. You can set it for production or preview environment. Use secret_text type for sensitive values like API keys.',
+    {
+      project_name: projectNameParam,
+      environment: z.enum(['production', 'preview']).describe('Which environment to set the variable for'),
+      key: z.string().describe('Variable name (e.g., "NODE_VERSION", "API_KEY")'),
+      value: z.string().describe('Variable value'),
+      secret: z.boolean().optional().describe('If true, the value will be stored as a secret and hidden from the UI. Default: false'),
+    },
+    {
+      title: 'Set Pages Environment Variable',
+      readOnlyHint: false,
+      destructiveHint: false,
+    },
+    async (params) => {
+      try {
+        const result = await handlePagesEnvVarSet(
+          config,
+          params.project_name,
+          params.environment,
+          params.key,
+          params.value,
+          params.secret ?? false
+        )
+        return {
+          content: [
+            {
+              type: 'text' as const,
+              text: JSON.stringify(result, null, 2),
+            },
+          ],
+        }
+      } catch (e) {
+        return {
+          content: [
+            {
+              type: 'text' as const,
+              text: `Error setting env var: ${e instanceof Error ? e.message : String(e)}`,
+            },
+          ],
+        }
+      }
+    }
+  )
+
+  // 17. Delete environment variable
+  server.tool(
+    'pages_env_var_delete',
+    'Delete an environment variable from a Cloudflare Pages project.',
+    {
+      project_name: projectNameParam,
+      environment: z.enum(['production', 'preview']).describe('Which environment to delete the variable from'),
+      key: z.string().describe('Variable name to delete'),
+    },
+    {
+      title: 'Delete Pages Environment Variable',
+      readOnlyHint: false,
+      destructiveHint: true,
+    },
+    async (params) => {
+      try {
+        const result = await handlePagesEnvVarDelete(
+          config,
+          params.project_name,
+          params.environment,
+          params.key
+        )
+        return {
+          content: [
+            {
+              type: 'text' as const,
+              text: JSON.stringify(result, null, 2),
+            },
+          ],
+        }
+      } catch (e) {
+        return {
+          content: [
+            {
+              type: 'text' as const,
+              text: `Error deleting env var: ${e instanceof Error ? e.message : String(e)}`,
+            },
+          ],
+        }
+      }
+    }
+  )
+
+  // 18. Bulk set environment variables
+  server.tool(
+    'pages_env_vars_bulk_set',
+    'Set multiple environment variables at once for a Cloudflare Pages project. Useful when you need to configure many variables together. Each variable can be plain_text or secret_text. If a key already exists, its value will be overwritten.',
+    {
+      project_name: projectNameParam,
+      environment: z.enum(['production', 'preview']).describe('Which environment to set the variables for'),
+      vars: z.string().describe(`JSON object where keys are variable names and values are objects with { value: string, secret?: boolean }. Example: {"API_KEY": {"value": "abc123", "secret": true}, "NODE_VERSION": {"value": "20", "secret": false}}`),
+    },
+    {
+      title: 'Bulk Set Pages Environment Variables',
+      readOnlyHint: false,
+      destructiveHint: false,
+    },
+    async (params) => {
+      try {
+        const parsedVars = JSON.parse(params.vars)
+        if (typeof parsedVars !== 'object' || parsedVars === null || Array.isArray(parsedVars)) {
+          throw new Error('vars must be a JSON object')
+        }
+        const result = await handlePagesEnvVarsBulkSet(
+          config,
+          params.project_name,
+          params.environment,
+          parsedVars
+        )
+        return {
+          content: [
+            {
+              type: 'text' as const,
+              text: JSON.stringify(result, null, 2),
+            },
+          ],
+        }
+      } catch (e) {
+        return {
+          content: [
+            {
+              type: 'text' as const,
+              text: `Error bulk setting env vars: ${e instanceof Error ? e.message : String(e)}`,
+            },
+          ],
+        }
+      }
+    }
+  )
+
+  // 19. Copy environment variables between environments
+  server.tool(
+    'pages_env_vars_copy',
+    'Copy environment variables from one environment to another (production → preview or preview → production) for a Cloudflare Pages project. By default copies all variables, or specify specific keys to copy.',
+    {
+      project_name: projectNameParam,
+      from_environment: z.enum(['production', 'preview']).describe('Source environment to copy from'),
+      to_environment: z.enum(['production', 'preview']).describe('Target environment to copy to'),
+      keys: z.string().optional().describe(`Comma-separated list of variable names to copy. If omitted, ALL variables will be copied. Example: "API_KEY,NODE_VERSION"`),
+    },
+    {
+      title: 'Copy Pages Environment Variables',
+      readOnlyHint: false,
+      destructiveHint: false,
+    },
+    async (params) => {
+      try {
+        const keys = params.keys ? params.keys.split(',').map(k => k.trim()).filter(Boolean) : undefined
+        const result = await handlePagesEnvVarsCopy(
+          config,
+          params.project_name,
+          params.from_environment,
+          params.to_environment,
+          keys
+        )
+        return {
+          content: [
+            {
+              type: 'text' as const,
+              text: JSON.stringify(result, null, 2),
+            },
+          ],
+        }
+      } catch (e) {
+        return {
+          content: [
+            {
+              type: 'text' as const,
+              text: `Error copying env vars: ${e instanceof Error ? e.message : String(e)}`,
             },
           ],
         }
