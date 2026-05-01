@@ -19,6 +19,8 @@ import { registerHyperdriveTools } from '@repo/mcp-common/src/tools/hyperdrive.t
 import { registerKVTools } from '@repo/mcp-common/src/tools/kv_namespace.tools'
 import { registerR2BucketTools } from '@repo/mcp-common/src/tools/r2_bucket.tools'
 import { registerWorkersTools } from '@repo/mcp-common/src/tools/worker.tools'
+import { registerWorkerSecretsTools } from '@repo/mcp-common/src/tools/worker_secrets.tools'
+import { registerPagesEnvVarTools } from '@repo/mcp-common/src/tools/pages_env_vars.tools'
 import { MetricsTracker } from '@repo/mcp-observability'
 
 import type { AuthProps } from '@repo/mcp-common/src/cloudflare-oauth-handler'
@@ -78,6 +80,8 @@ export class WorkersBindingsMCP extends McpAgent<Env, WorkersBindingsMCPState, P
 		registerAccountTools(this)
 		registerKVTools(this)
 		registerWorkersTools(this)
+		registerWorkerSecretsTools(this)
+		registerPagesEnvVarTools(this)
 		registerR2BucketTools(this)
 		registerD1Tools(this)
 		registerHyperdriveTools(this)
@@ -124,6 +128,8 @@ const BindingsScopes = {
 	'account:read': 'See your account info such as account details, analytics, and memberships.',
 	'workers:write':
 		'See and change Cloudflare Workers data such as zones, KV storage, namespaces, scripts, and routes.',
+	'workers_secrets:write': 'Add, update, and delete secrets on Cloudflare Workers.',
+	'page:write': 'See and change Cloudflare Pages projects, including environment variables.',
 	'd1:write': 'Create, read, and write to D1 databases',
 } as const
 
