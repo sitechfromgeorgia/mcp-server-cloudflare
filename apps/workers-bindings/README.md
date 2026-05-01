@@ -35,6 +35,14 @@ Currently available tools:
 |                   | `hyperdrive_config_delete` | Delete a Hyperdrive configuration in your Cloudflare account                  |
 |                   | `hyperdrive_config_get`    | Get details of a specific Hyperdrive configuration in your Cloudflare account |
 |                   | `hyperdrive_config_edit`   | Edit (patch) a Hyperdrive configuration in your Cloudflare account            |
+| **Worker Secrets**| `worker_secrets_list`      | List all secrets bound to a Cloudflare Worker                                 |
+|                   | `worker_secret_get`        | Get details of a specific secret on a Cloudflare Worker                       |
+|                   | `worker_secret_put`        | Set or update a secret on a Cloudflare Worker                                 |
+|                   | `worker_secret_delete`     | Delete a secret from a Cloudflare Worker                                      |
+| **Pages Env Vars**| `pages_env_vars_list`      | List environment variables for a Pages project (preview or production)        |
+|                   | `pages_env_var_get`        | Get a specific environment variable for a Pages project                       |
+|                   | `pages_env_var_put`        | Set or update an environment variable on a Pages project                      |
+|                   | `pages_env_var_delete`     | Delete an environment variable from a Pages project                           |
 
 This MCP server is still a work in progress, and we plan to add more tools in the future.
 
@@ -62,6 +70,14 @@ This MCP server is still a work in progress, and we plan to add more tools in th
 - `Get details for Hyperdrive config 'YOUR_HYPERDRIVE_ID'.` (Replace YOUR_HYPERDRIVE_ID)
 - `Update the cache settings for Hyperdrive config 'YOUR_HYPERDRIVE_ID'.` (Replace YOUR_HYPERDRIVE_ID)
 - `Delete the Hyperdrive config 'OLD_HYPERDRIVE_ID'.` (Replace OLD_HYPERDRIVE_ID)
+- `List secrets for my Worker 'my-worker'.`
+- `Get the secret 'API_KEY' on Worker 'my-worker'.`
+- `Set the secret 'DATABASE_URL' to 'postgres://...' on Worker 'my-worker'.`
+- `Delete the secret 'OLD_KEY' from Worker 'my-worker'`
+- `List env vars for my Pages project 'my-site' in production.`
+- `Get the env var 'API_URL' for Pages project 'my-site' in preview.`
+- `Set the env var 'STRIPE_KEY' to 'sk_live_...' as a secret on Pages project 'my-site' in production.`
+- `Delete the env var 'OLD_VAR' from Pages project 'my-site' in preview.`
 
 ## Access the remote MCP server from any MCP Client
 
